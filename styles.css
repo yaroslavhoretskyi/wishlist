@@ -125,6 +125,25 @@ button, input, textarea { font: inherit; }
 .button:active { box-shadow: inset 0 0 0 2px rgb(0 0 0 / 18%); }
 .button:disabled { opacity: 0.55; cursor: default; }
 
+.owner-panel {
+  width: min(100%, 28rem);
+  margin: clamp(2rem, 9vw, 6rem) auto;
+  padding: clamp(1.25rem, 5vw, 2rem);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--surface);
+}
+
+.owner-panel h1 {
+  margin-bottom: 1.25rem;
+  font-family: var(--serif);
+  font-size: 2.25rem;
+  font-weight: 500;
+  letter-spacing: -0.04em;
+}
+
+.owner-panel button { justify-self: start; }
+
 .hero {
   display: grid;
   grid-template-columns: 0.95fr 1.05fr;

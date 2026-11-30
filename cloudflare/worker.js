@@ -2,6 +2,8 @@ import { DurableObject } from "cloudflare:workers";
 import { normalizeList } from "../wishlist-data.js";
 
 const tokenPattern = /^[a-f0-9]{64}$/;
+const sessionPattern = /^wbo\.(\d{1,12})\.([a-f0-9-]{36})\.([a-f0-9]{64})$/;
+const sessionSeconds = 3600;
 const maxWishlistBytes = 8_000_000;
 const encoder = new TextEncoder();
 
@@ -13,13 +15,41 @@ function hex(bytes) {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-async function canPublish(request, secret) {
+function bearerToken(request) {
   const header = request.headers.get("Authorization") ?? "";
-  if (typeof secret !== "string" || secret.length < 24 || !header.startsWith("Bearer ") || header.length > 256) {
-    return false;
-  }
-  const [expected, received] = await Promise.all([sha256(secret), sha256(header.slice(7))]);
+  return header.startsWith("Bearer ") && header.length <= 256 ? header.slice(7) : "";
+}
+
+function hasOwnerKey(secret) {
+  return typeof secret === "string" && secret.length >= 24;
+}
+
+async function ownerKeyMatches(token, secret) {
+  if (!token || !hasOwnerKey(secret)) return false;
+  const [expected, received] = await Promise.all([sha256(secret), sha256(token)]);
   return crypto.subtle.timingSafeEqual(expected, received);
+}
+
+async function sessionSignature(payload, secret) {
+  const key = await crypto.subtle.importKey(
+    "raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
+  );
+  return hex(new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(payload))));
+}
+
+async function createOwnerSession(secret) {
+  const expires = Math.floor(Date.now() / 1000) + sessionSeconds;
+  const payload = `wbo.${expires}.${crypto.randomUUID()}`;
+  return `${payload}.${await sessionSignature(payload, secret)}`;
+}
+
+async function ownerSessionMatches(token, secret) {
+  const match = sessionPattern.exec(token);
+  if (!match || !hasOwnerKey(secret)) return false;
+  const [, expires, nonce, signature] = match;
+  if (Number(expires) <= Math.floor(Date.now() / 1000)) return false;
+  const expected = await sessionSignature(`wbo.${expires}.${nonce}`, secret);
+  return crypto.subtle.timingSafeEqual(encoder.encode(expected), encoder.encode(signature));
 }
 
 async function readJson(request, limit) {
@@ -123,7 +153,9 @@ export default {
     if (origin && origin !== env.SITE_ORIGIN) return json({ error: "Origin is not allowed." }, 403);
     if (origin) headers["Access-Control-Allow-Origin"] = origin;
 
-    if (pathname !== "/wishlist" && pathname !== "/reservations") return json({ error: "Not found." }, 404);
+    if (!["/wishlist", "/reservations", "/owner/session"].includes(pathname)) {
+      return json({ error: "Not found." }, 404);
+    }
     if (request.method === "OPTIONS") {
       return new Response(null, {
         status: 204,
@@ -136,13 +168,25 @@ export default {
       });
     }
 
-    const store = env.WISHBOOK.getByName("main");
     try {
+      if (pathname === "/owner/session") {
+        if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+        if (origin !== env.SITE_ORIGIN) return json({ error: "Origin is required." }, 403);
+        const secret = env.WISHBOOK_OWNER_KEY;
+        if (!await ownerKeyMatches(bearerToken(request), secret)) {
+          return json({ error: "The owner key is incorrect or has yet to be set." }, 401);
+        }
+        return json({ session: await createOwnerSession(secret) });
+      }
+
+      const store = env.WISHBOOK.getByName("main");
       if (pathname === "/wishlist") {
         if (request.method === "GET") return json(await store.readWishlist());
         if (request.method !== "PUT") return json({ error: "Method not allowed." }, 405);
-        if (!await canPublish(request, env.WISHBOOK_OWNER_KEY)) {
-          return json({ error: "The owner key is incorrect or has yet to be set." }, 401);
+        const token = bearerToken(request);
+        const secret = env.WISHBOOK_OWNER_KEY;
+        if (!await ownerSessionMatches(token, secret) && !await ownerKeyMatches(token, secret)) {
+          return json({ error: "Sign in as the owner to publish changes." }, 401);
         }
 
         let list, baseRevision;

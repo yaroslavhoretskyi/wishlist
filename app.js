@@ -20,6 +20,9 @@ const wishGrid = byId("wish-grid");
 const cloudDialog = byId("cloud-dialog");
 const cloudForm = byId("cloud-form");
 const cloudValue = document.querySelector('meta[name="wishbook-api"]').content.trim();
+const ownerForm = byId("owner-form");
+const ownerField = ownerForm.elements.namedItem("key");
+const ownerSubmit = byId("owner-submit");
 
 let publishedList;
 let publishedRevision = null;
@@ -27,6 +30,7 @@ let draftRevision = null;
 let cloud;
 let cloudReady = false;
 let cloudPublishing = false;
+let ownerSession = "";
 let reservations;
 let list = emptyList;
 let selectedCategory = null;
@@ -240,6 +244,7 @@ function render() {
     const different = Boolean(publishedList) && !matchesPublished(list);
     const stale = cloudReady && different && draftRevision !== publishedRevision;
     byId("reset-draft").hidden = !different;
+    byId("lock-editor").hidden = !ownerSession;
     const publishButton = byId("publish-cloud");
     publishButton.hidden = !cloudReady;
     publishButton.disabled = stale || (Boolean(publishedRevision) && !different);
@@ -415,8 +420,7 @@ cloudDialog.addEventListener("cancel", (event) => {
 
 cloudForm.addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (cloudPublishing || !cloudReady) return;
-  const key = cloudForm.elements.namedItem("key").value.trim();
+  if (cloudPublishing || !cloudReady || !ownerSession) return;
   const snapshot = list;
   const controls = cloudDialog.querySelectorAll("button");
   cloudPublishing = true;
@@ -425,7 +429,7 @@ cloudForm.addEventListener("submit", async (event) => {
   try {
     const result = await cloud("/wishlist", {
       method: "PUT",
-      headers: { "Content-Type": "application/json", "Authorization": `Bearer ${key}` },
+      headers: { "Content-Type": "application/json", "Authorization": `Bearer ${ownerSession}` },
       body: JSON.stringify({ list: snapshot, baseRevision: draftRevision }),
     });
     if (!result?.revision) throw new Error("The publish could not be confirmed. Reload to check the live list.");
@@ -436,7 +440,12 @@ cloudForm.addEventListener("submit", async (event) => {
     byId("draft-state").textContent = "Published. The shared link now shows your wishlist.";
     nav.focus();
   } catch (error) {
-    setText(byId("cloud-error"), error.message || "The wishlist could not be published.");
+    if (error.status === 401) {
+      cloudDialog.close();
+      showOwnerSignIn("Your session expired. Sign in again to publish your saved draft.");
+    } else {
+      setText(byId("cloud-error"), error.message || "The wishlist could not be published.");
+    }
   } finally {
     cloudPublishing = false;
     for (const button of controls) button.disabled = false;
@@ -479,8 +488,12 @@ if (editing) {
   heroAction.querySelector("span").textContent = "Edit title and intro";
   heroAction.classList.replace("button-primary", "button-outline");
   heroAction.addEventListener("click", openProfile);
+  byId("lock-editor").addEventListener("click", () => window.location.reload());
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted && ownerSession) window.location.reload();
+  });
   window.addEventListener("storage", (event) => {
-    if ((event.key !== draftKey && event.key !== null) || !storageAvailable) return;
+    if ((event.key !== draftKey && event.key !== null) || !storageAvailable || (protectedEditor && !ownerSession)) return;
     restoreDraft();
     render();
   });
@@ -494,22 +507,63 @@ if (editing) {
 
 try {
   cloud = connectCloud(cloudValue, localPreview);
-  if (cloud) {
-    const live = await cloud("/wishlist");
-    if (live.list) {
-      publishedList = normalizeList(live.list);
-      publishedRevision = live.revision;
-    }
-    cloudReady = true;
-  }
-  if (!publishedList) {
-    const response = await fetch(dataUrl, { cache: "no-store" });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    publishedList = normalizeList(await response.json());
-  }
 } catch (error) {
-  console.error("Could not load the published wishlist", error);
+  console.error("Could not connect to the wishlist service", error);
 }
+const protectedEditor = editing && (localPreview ? Boolean(cloud) : Boolean(cloudValue));
+
+function showOwnerSignIn(message = "") {
+  ownerSession = "";
+  document.title = "Owner sign-in · Wishbook";
+  byId("wishlist-content").hidden = true;
+  byId("owner-panel").hidden = false;
+  byId("skip-link").textContent = "Skip to sign-in";
+  byId("skip-link").href = "#owner-title";
+  setText(byId("owner-error"), message || (cloud ? "" : "Owner sign-in is unavailable."));
+  ownerField.value = "";
+  ownerField.disabled = !cloud;
+  ownerSubmit.disabled = !cloud;
+  (cloud ? ownerField : byId("owner-title")).focus();
+}
+
+ownerForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!protectedEditor || !cloud || ownerSubmit.disabled) return;
+  const key = ownerField.value.trim();
+  ownerField.value = "";
+  if (!key) {
+    setText(byId("owner-error"), "Enter your owner key.");
+    ownerField.focus();
+    return;
+  }
+  ownerField.disabled = true;
+  ownerSubmit.disabled = true;
+  ownerSubmit.textContent = "Signing in…";
+  setText(byId("owner-error"), "");
+  try {
+    const result = await cloud("/owner/session", {
+      method: "POST",
+      headers: { "Authorization": `Bearer ${key}` },
+    });
+    if (!result?.session) throw new Error("Could not open the editor. Try again.");
+    ownerSession = result.session;
+    await loadWishlist();
+    byId("owner-panel").hidden = true;
+    byId("wishlist-content").hidden = false;
+    byId("skip-link").textContent = "Skip to wishes";
+    byId("skip-link").href = "#wishes";
+    heroAction.focus();
+  } catch (error) {
+    setText(byId("owner-error"), error.status === 401
+      ? error.message
+      : "Could not open the editor. Try again.");
+  } finally {
+    ownerField.disabled = false;
+    ownerSubmit.disabled = false;
+    ownerSubmit.textContent = "Unlock editor";
+    if (!ownerSession) ownerField.focus();
+  }
+});
 
 function restoreDraft() {
   const draft = readDraft();
@@ -517,31 +571,57 @@ function restoreDraft() {
   draftRevision = !draft || matchesPublished(list) ? publishedRevision : draft.revision;
 }
 
-if (editing || publishedList) {
-  if (editing) restoreDraft();
-  else list = publishedList;
-  if (!editing && cloudReady && publishedRevision && list.items.some((wish) => !wish.example)) {
-    reservations = createReservations(cloud, draftKey, syncReservations);
-    const refreshReservations = () => {
-      if (document.visibilityState === "visible") reservations.refresh();
-    };
-    document.addEventListener("visibilitychange", refreshReservations);
-    window.addEventListener("focus", refreshReservations);
-    window.addEventListener("storage", (event) => {
-      if (event.key === null || event.key.startsWith(`${draftKey}:reservation:`)) refreshReservations();
-    });
-    window.setInterval(refreshReservations, 30_000);
-    reservations.refresh();
+async function loadWishlist() {
+  publishedList = undefined;
+  publishedRevision = null;
+  cloudReady = false;
+  try {
+    if (cloud) {
+      const live = await cloud("/wishlist");
+      if (live.list) {
+        publishedList = normalizeList(live.list);
+        publishedRevision = live.revision;
+      }
+      cloudReady = true;
+    }
+    if (!publishedList) {
+      const response = await fetch(dataUrl, { cache: "no-store" });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      publishedList = normalizeList(await response.json());
+    }
+  } catch (error) {
+    console.error("Could not load the published wishlist", error);
   }
-  render();
-  heroAction.hidden = false;
-  byId("draft-bar").hidden = !editing;
-  byId("collection-actions").hidden = !editing;
-} else {
-  byId("wish-count").textContent = "";
-  const message = window.location.protocol === "file:"
-    ? "Open the app through a local web server to load the wishlist. See the README for the command."
-    : "The wishlist could not be loaded. Try refreshing the page.";
-  setText(byId("empty-state"), message);
+
+  if (editing || publishedList) {
+    if (editing) restoreDraft();
+    else list = publishedList;
+    if (!editing && cloudReady && publishedRevision && list.items.some((wish) => !wish.example)) {
+      reservations = createReservations(cloud, draftKey, syncReservations);
+      const refreshReservations = () => {
+        if (document.visibilityState === "visible") reservations.refresh();
+      };
+      document.addEventListener("visibilitychange", refreshReservations);
+      window.addEventListener("focus", refreshReservations);
+      window.addEventListener("storage", (event) => {
+        if (event.key === null || event.key.startsWith(`${draftKey}:reservation:`)) refreshReservations();
+      });
+      window.setInterval(refreshReservations, 30_000);
+      reservations.refresh();
+    }
+    render();
+    heroAction.hidden = false;
+    byId("draft-bar").hidden = !editing;
+    byId("collection-actions").hidden = !editing;
+  } else {
+    byId("wish-count").textContent = "";
+    const message = window.location.protocol === "file:"
+      ? "Open the app through a local web server to load the wishlist. See the README for the command."
+      : "The wishlist could not be loaded. Try refreshing the page.";
+    setText(byId("empty-state"), message);
+  }
+  byId("wishes").setAttribute("aria-busy", "false");
 }
-byId("wishes").setAttribute("aria-busy", "false");
+
+if (protectedEditor) showOwnerSignIn();
+else await loadWishlist();

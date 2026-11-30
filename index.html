@@ -7,8 +7,8 @@
   <meta name="theme-color" content="#171214">
   <meta name="wishbook-api" content="https://wishbook.goretskyi22.workers.dev">
   <title>My wish list · Wishbook</title>
-  <link rel="stylesheet" href="./styles.css">
-  <script type="module" src="./app.js"></script>
+  <link rel="stylesheet" href="./styles.css?v=2">
+  <script type="module" src="./app.js?v=2"></script>
 </head>
 <body>
   <svg class="icons" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -28,7 +28,7 @@
       <path d="m6 6 12 12M18 6 6 18"/>
     </symbol>
   </svg>
-  <a class="skip-link" href="#wishes">Skip to wishes</a>
+  <a class="skip-link" id="skip-link" href="#wishes">Skip to wishes</a>
   <header class="site-header">
     <div class="shell header-inner">
       <a class="wordmark" href="./" id="home-link">
@@ -40,47 +40,59 @@
   </header>
 
   <main class="shell">
-    <section class="hero" aria-labelledby="list-title">
-      <div class="hero-copy">
-        <h1 id="list-title">My <em>wish list.</em></h1>
-        <p id="list-description"></p>
-        <button class="button button-primary hero-action" id="hero-action" type="button" hidden>
-          <svg class="icon" aria-hidden="true"><use href="#icon-link"/></svg><span>Share wishlist</span>
-        </button>
-      </div>
-      <img class="hero-image" src="./assets/gift.jpg" alt="" fetchpriority="high">
+    <section class="owner-panel" id="owner-panel" aria-labelledby="owner-title" hidden>
+      <h1 id="owner-title" tabindex="-1">Owner sign-in</h1>
+      <form id="owner-form" method="post">
+        <label>Owner key <input type="password" name="key" required maxlength="240" autocomplete="current-password"></label>
+        <p class="form-error" id="owner-error" role="alert" hidden></p>
+        <button class="button button-primary" id="owner-submit" type="submit">Unlock editor</button>
+      </form>
     </section>
 
-    <aside class="draft-bar" id="draft-bar" aria-label="Draft controls" hidden>
-      <div>
-        <strong>Your draft</strong>
-        <p id="draft-state" role="status">Changes are saved in this browser.</p>
-      </div>
-      <div class="draft-actions">
-        <button class="button button-quiet" id="reset-draft" type="button" hidden>Reset to published</button>
-        <button class="button button-outline" id="export-draft" type="button">Export for GitHub</button>
-        <button class="button button-primary" id="publish-cloud" type="button" hidden>Publish changes</button>
-      </div>
-    </aside>
-
-    <section class="collection" id="wishes" aria-labelledby="collection-title" aria-busy="true" tabindex="-1">
-      <div class="collection-header">
-        <div class="collection-heading">
-          <h2 id="collection-title">The list</h2>
-          <p id="wish-count" role="status">Loading wishes…</p>
-        </div>
-        <div class="collection-actions" id="collection-actions" hidden>
-          <button class="button button-quiet" id="remove-samples" type="button" hidden>Remove samples</button>
-          <button class="button button-primary" id="add-wish" type="button">
-            <svg class="icon" aria-hidden="true"><use href="#icon-plus"/></svg> Add a wish
+    <div id="wishlist-content">
+      <section class="hero" aria-labelledby="list-title">
+        <div class="hero-copy">
+          <h1 id="list-title">My <em>wish list.</em></h1>
+          <p id="list-description"></p>
+          <button class="button button-primary hero-action" id="hero-action" type="button" hidden>
+            <svg class="icon" aria-hidden="true"><use href="#icon-link"/></svg><span>Share wishlist</span>
           </button>
         </div>
-        <div class="filters" id="filters" role="group" aria-label="Filter wishes by category" hidden></div>
-      </div>
-      <p class="reservation-message" id="reservation-message" role="status"></p>
-      <div class="wish-grid" id="wish-grid"></div>
-      <p class="empty-state" id="empty-state" hidden></p>
-    </section>
+        <img class="hero-image" src="./assets/gift.jpg" alt="" fetchpriority="high">
+      </section>
+
+      <aside class="draft-bar" id="draft-bar" aria-label="Draft controls" hidden>
+        <div>
+          <strong>Your draft</strong>
+          <p id="draft-state" role="status">Changes are saved in this browser.</p>
+        </div>
+        <div class="draft-actions">
+          <button class="button button-quiet" id="reset-draft" type="button" hidden>Reset to published</button>
+          <button class="button button-quiet" id="lock-editor" type="button" hidden>Lock editor</button>
+          <button class="button button-outline" id="export-draft" type="button">Export for GitHub</button>
+          <button class="button button-primary" id="publish-cloud" type="button" hidden>Publish changes</button>
+        </div>
+      </aside>
+
+      <section class="collection" id="wishes" aria-labelledby="collection-title" aria-busy="true" tabindex="-1">
+        <div class="collection-header">
+          <div class="collection-heading">
+            <h2 id="collection-title">The list</h2>
+            <p id="wish-count" role="status">Loading wishes…</p>
+          </div>
+          <div class="collection-actions" id="collection-actions" hidden>
+            <button class="button button-quiet" id="remove-samples" type="button" hidden>Remove samples</button>
+            <button class="button button-primary" id="add-wish" type="button">
+              <svg class="icon" aria-hidden="true"><use href="#icon-plus"/></svg> Add a wish
+            </button>
+          </div>
+          <div class="filters" id="filters" role="group" aria-label="Filter wishes by category" hidden></div>
+        </div>
+        <p class="reservation-message" id="reservation-message" role="status"></p>
+        <div class="wish-grid" id="wish-grid"></div>
+        <p class="empty-state" id="empty-state" hidden></p>
+      </section>
+    </div>
     <noscript><p class="empty-state">Enable JavaScript to view this wish list.</p></noscript>
   </main>
 
@@ -182,7 +194,6 @@
     </div>
     <p class="dialog-description">The shared link will show these changes.</p>
     <form id="cloud-form">
-      <label>Owner key <input type="password" name="key" required maxlength="240" autocomplete="current-password" autofocus></label>
       <p class="form-error" id="cloud-error" role="alert" hidden></p>
       <div class="dialog-actions">
         <button class="button button-primary" type="submit">Publish wishlist</button>

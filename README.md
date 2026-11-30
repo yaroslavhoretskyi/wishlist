@@ -26,7 +26,7 @@ Each wish can have a product link, category, price, note, and photo. For a photo
 
    Wrangler provisions the Worker's SQLite storage during deployment. The app initializes its tables on the first request. Copy the Worker URL printed at the end, such as `https://wishbook.your-subdomain.workers.dev`.
 
-3. Generate a random 64-character owner key and save it in your password manager. You can use `openssl rand -hex 32` to generate one. Run the command below and paste the key when Wrangler prompts for the secret value. The app will ask for this key each time you publish.
+3. Generate a random 64-character owner key and save it in your password manager. You can use `openssl rand -hex 32` to generate one. Run the command below and paste the key when Wrangler prompts for the secret value. Use the same key to unlock the editor.
 
    ```sh
    npx wrangler@4 secret put WISHBOOK_OWNER_KEY --config cloudflare/wrangler.toml
@@ -44,13 +44,13 @@ Each wish can have a product link, category, price, note, and photo. For a photo
 
 2. Put the project files on the `main` branch of [the wishlist repository](https://github.com/yaroslavhoretskyi/wishlist). Include the `assets/` folder and the empty `.nojekyll` file. If you use a different Pages domain, set `SITE_ORIGIN` in `cloudflare/wrangler.toml` to that domain's origin and redeploy the Worker.
 3. In the repository, go to **Settings → Pages**. Under **Source**, select **Deploy from a branch**, then choose **main** and **/(root)**, and save.
-4. Open [the wishlist editor](https://yaroslavhoretskyi.github.io/wishlist/?edit=1). Add your items, select **Publish changes**, and enter your owner key. Share the public link using **Share wishlist**.
+4. Open [the wishlist editor](https://yaroslavhoretskyi.github.io/wishlist/?edit=1) and unlock it with your owner key. Add your items and select **Publish changes**. Share the public link using **Share wishlist**.
 
 [GitHub Pages publishing instructions](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
 
 ## Edit the list and reserve gifts
 
-Draft changes are saved in the current browser profile and site address. **Publish changes** sends the current draft to Cloudflare. **Export JSON** downloads a backup.
+Draft changes are saved in the current browser profile and site address. **Publish changes** sends the current draft to Cloudflare. **Export JSON** downloads a backup. Select **Lock editor** to sign out. Reloading the editor also locks it.
 
 Anyone who can open the public page can reserve an available gift. The first reservation wins, everyone sees the reserved status, and the person who reserved it can release it from the same browser. The page asks for no names or accounts.
 
