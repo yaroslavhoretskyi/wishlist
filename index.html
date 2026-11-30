@@ -7,8 +7,8 @@
   <meta name="theme-color" content="#171214">
   <meta name="wishbook-api" content="https://wishbook.goretskyi22.workers.dev">
   <title>My wish list · Wishbook</title>
-  <link rel="stylesheet" href="./styles.css?v=2">
-  <script type="module" src="./app.js?v=2"></script>
+  <link rel="stylesheet" href="./styles.css?v=3">
+  <script type="module" src="./app.js?v=3"></script>
 </head>
 <body>
   <svg class="icons" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -45,8 +45,29 @@
       <form id="owner-form" method="post">
         <label>Owner key <input type="password" name="key" required maxlength="240" autocomplete="current-password"></label>
         <p class="form-error" id="owner-error" role="alert" hidden></p>
-        <button class="button button-primary" id="owner-submit" type="submit">Unlock editor</button>
+        <button class="button button-primary" id="owner-submit" type="submit">Continue</button>
       </form>
+      <div id="authenticator-step" hidden>
+        <div class="authenticator-setup" id="authenticator-setup" hidden>
+          <p id="authenticator-scan" hidden>In Google Authenticator, tap <strong>+</strong> and scan this QR code.</p>
+          <canvas id="authenticator-qr" aria-label="Wishbook setup QR code" role="img" hidden></canvas>
+          <details id="authenticator-manual">
+            <summary>Use a setup key</summary>
+            <p>Choose <strong>Enter a setup key</strong> in Google Authenticator. Name the account Wishbook and select <strong>Time based</strong>.</p>
+            <code id="authenticator-key"></code>
+          </details>
+        </div>
+        <form id="authenticator-form" method="post">
+          <label>Verification code
+            <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>
+          </label>
+          <p class="form-error" id="authenticator-error" role="alert" hidden></p>
+          <div class="authenticator-actions">
+            <button class="button button-primary" id="authenticator-submit" type="submit">Unlock editor</button>
+            <button class="button button-quiet" id="authenticator-back" type="button">Back</button>
+          </div>
+        </form>
+      </div>
     </section>
 
     <div id="wishlist-content">

@@ -23,6 +23,10 @@ const cloudValue = document.querySelector('meta[name="wishbook-api"]').content.t
 const ownerForm = byId("owner-form");
 const ownerField = ownerForm.elements.namedItem("key");
 const ownerSubmit = byId("owner-submit");
+const authenticatorForm = byId("authenticator-form");
+const authenticatorCode = authenticatorForm.elements.namedItem("code");
+const authenticatorSubmit = byId("authenticator-submit");
+const authenticatorBack = byId("authenticator-back");
 
 let publishedList;
 let publishedRevision = null;
@@ -30,6 +34,7 @@ let draftRevision = null;
 let cloud;
 let cloudReady = false;
 let cloudPublishing = false;
+let ownerChallenge = "";
 let ownerSession = "";
 let reservations;
 let list = emptyList;
@@ -512,8 +517,24 @@ try {
 }
 const protectedEditor = editing && (localPreview ? Boolean(cloud) : Boolean(cloudValue));
 
+function clearAuthenticatorSetup() {
+  const canvas = byId("authenticator-qr");
+  canvas.hidden = true;
+  canvas.width = 0;
+  canvas.height = 0;
+  byId("authenticator-scan").hidden = true;
+  byId("authenticator-manual").open = false;
+  byId("authenticator-key").textContent = "";
+  byId("authenticator-setup").hidden = true;
+}
+
 function showOwnerSignIn(message = "") {
+  ownerChallenge = "";
   ownerSession = "";
+  clearAuthenticatorSetup();
+  byId("authenticator-step").hidden = true;
+  ownerForm.hidden = false;
+  byId("owner-title").textContent = "Owner sign-in";
   document.title = "Owner sign-in · Wishbook";
   byId("wishlist-content").hidden = true;
   byId("owner-panel").hidden = false;
@@ -524,6 +545,48 @@ function showOwnerSignIn(message = "") {
   ownerField.disabled = !cloud;
   ownerSubmit.disabled = !cloud;
   (cloud ? ownerField : byId("owner-title")).focus();
+}
+
+async function drawAuthenticatorQr(key, challenge) {
+  try {
+    const { encode } = await import("./vendor/uqr.js");
+    if (ownerChallenge !== challenge) return;
+    const uri = `otpauth://totp/Wishbook:Owner?secret=${encodeURIComponent(key)}&issuer=Wishbook`;
+    const { data, size } = encode(uri, { ecc: "M", border: 4 });
+    const canvas = byId("authenticator-qr");
+    const pixelSize = 6;
+    canvas.width = size * pixelSize;
+    canvas.height = canvas.width;
+    const context = canvas.getContext("2d");
+    context.fillStyle = "#fff";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.fillStyle = "#000";
+    for (const [row, cells] of data.entries()) {
+      for (const [column, dark] of cells.entries()) {
+        if (dark) context.fillRect(column * pixelSize, row * pixelSize, pixelSize, pixelSize);
+      }
+    }
+    canvas.hidden = false;
+    byId("authenticator-scan").hidden = false;
+  } catch {
+    if (ownerChallenge === challenge) byId("authenticator-manual").open = true;
+  }
+}
+
+function showAuthenticatorStep(challenge, setupKey) {
+  ownerChallenge = challenge;
+  ownerForm.hidden = true;
+  byId("owner-title").textContent = setupKey ? "Set up Google Authenticator" : "Enter authenticator code";
+  byId("authenticator-step").hidden = false;
+  authenticatorForm.reset();
+  setText(byId("authenticator-error"), "");
+  authenticatorSubmit.textContent = setupKey ? "Connect authenticator" : "Unlock editor";
+  if (setupKey) {
+    byId("authenticator-key").textContent = setupKey;
+    byId("authenticator-setup").hidden = false;
+    drawAuthenticatorQr(setupKey, challenge);
+  }
+  authenticatorCode.focus();
 }
 
 ownerForm.addEventListener("submit", async (event) => {
@@ -538,15 +601,46 @@ ownerForm.addEventListener("submit", async (event) => {
   }
   ownerField.disabled = true;
   ownerSubmit.disabled = true;
-  ownerSubmit.textContent = "Signing in…";
+  ownerSubmit.textContent = "Checking key…";
   setText(byId("owner-error"), "");
   try {
     const result = await cloud("/owner/session", {
       method: "POST",
       headers: { "Authorization": `Bearer ${key}` },
     });
+    if (!result?.challenge) throw new Error("Could not start sign-in. Try again.");
+    showAuthenticatorStep(result.challenge, result.setupKey);
+  } catch (error) {
+    setText(byId("owner-error"), error.status === 401 ? error.message : "Could not start sign-in. Try again.");
+  } finally {
+    ownerField.disabled = false;
+    ownerSubmit.disabled = false;
+    ownerSubmit.textContent = "Continue";
+    if (!ownerChallenge) ownerField.focus();
+  }
+});
+
+authenticatorBack.addEventListener("click", () => showOwnerSignIn());
+authenticatorForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!ownerChallenge || authenticatorSubmit.disabled) return;
+  const code = authenticatorCode.value.trim();
+  const label = authenticatorSubmit.textContent;
+  authenticatorCode.disabled = true;
+  authenticatorSubmit.disabled = true;
+  authenticatorBack.disabled = true;
+  authenticatorSubmit.textContent = "Checking code…";
+  setText(byId("authenticator-error"), "");
+  try {
+    const result = await cloud("/owner/authenticator", {
+      method: "POST",
+      headers: { "Authorization": `Bearer ${ownerChallenge}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ code }),
+    });
     if (!result?.session) throw new Error("Could not open the editor. Try again.");
     ownerSession = result.session;
+    ownerChallenge = "";
+    clearAuthenticatorSetup();
     await loadWishlist();
     byId("owner-panel").hidden = true;
     byId("wishlist-content").hidden = false;
@@ -554,14 +648,15 @@ ownerForm.addEventListener("submit", async (event) => {
     byId("skip-link").href = "#wishes";
     heroAction.focus();
   } catch (error) {
-    setText(byId("owner-error"), error.status === 401
-      ? error.message
-      : "Could not open the editor. Try again.");
+    if (error.status === 401) showOwnerSignIn(error.message);
+    else setText(byId("authenticator-error"), error.status ? error.message : "Could not check the code. Try again.");
   } finally {
-    ownerField.disabled = false;
-    ownerSubmit.disabled = false;
-    ownerSubmit.textContent = "Unlock editor";
-    if (!ownerSession) ownerField.focus();
+    authenticatorCode.disabled = false;
+    authenticatorSubmit.disabled = false;
+    authenticatorBack.disabled = false;
+    authenticatorSubmit.textContent = label;
+    authenticatorCode.value = "";
+    if (ownerChallenge && !ownerSession) authenticatorCode.focus();
   }
 });
 

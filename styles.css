@@ -144,6 +144,25 @@ button, input, textarea { font: inherit; }
 
 .owner-panel button { justify-self: start; }
 
+.authenticator-setup {
+  display: grid;
+  gap: 0.85rem;
+  margin-bottom: 1.25rem;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.authenticator-setup canvas {
+  width: min(100%, 12rem);
+  height: auto;
+  image-rendering: pixelated;
+}
+
+.authenticator-setup summary { width: fit-content; color: var(--ink); cursor: pointer; }
+.authenticator-setup details p { margin: 0.55rem 0; }
+.authenticator-setup code { font-size: 1rem; color: var(--ink); overflow-wrap: anywhere; }
+.authenticator-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
 .hero {
   display: grid;
   grid-template-columns: 0.95fr 1.05fr;
