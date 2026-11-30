@@ -435,6 +435,10 @@ form .dialog-description, form .form-message { margin: 0; }
 form label { display: grid; min-width: 0; gap: 0.35rem; font-size: 0.875rem; font-weight: 650; }
 .field-help { margin-top: -0.5rem; color: var(--muted); font-size: 0.875rem; line-height: 1.4; }
 
+.product-link-fields { display: flex; align-items: end; gap: 0.55rem; }
+.product-link-fields label { flex: 1; }
+.product-link-fields button { flex: none; }
+
 input, textarea {
   width: 100%;
   min-width: 0;

@@ -62,6 +62,8 @@ If you lose access to the authenticator, sign in to Cloudflare and replace `WISH
 
 Draft changes are saved in the current browser profile and site address. **Publish changes** sends the current draft to Cloudflare. **Export JSON** downloads a backup.
 
+To import a wish, open **Add a wish**, paste the product URL, and select **Fill from link**. Wishbook uses the product details the store makes available, including the selected Shopify variant when the link identifies one. Review the details and choose **Save wish**. You can fill in missing details or use your own photo.
+
 Anyone who can open the public page can reserve an available gift. The first reservation wins, everyone sees the reserved status, and the person who reserved it can release it from the same browser. The page asks for no names or accounts.
 
 You can run Wishbook with GitHub Pages alone by leaving the API URL empty. In that mode, update the public list by downloading `wishlist.json` with **Export for GitHub** and replacing the file in the repository.

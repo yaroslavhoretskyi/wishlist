@@ -7,8 +7,8 @@
   <meta name="theme-color" content="#171214">
   <meta name="wishbook-api" content="https://wishbook.goretskyi22.workers.dev">
   <title>My wish list · Wishbook</title>
-  <link rel="stylesheet" href="./styles.css?v=3">
-  <script type="module" src="./app.js?v=3"></script>
+  <link rel="stylesheet" href="./styles.css?v=4">
+  <script type="module" src="./app.js?v=4"></script>
 </head>
 <body>
   <svg class="icons" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -148,13 +148,17 @@
     </div>
     <p class="dialog-description">Only the item name is required.</p>
     <form id="wish-form">
+      <div class="product-link-fields">
+        <label>Product link <input name="url" type="url" inputmode="url" maxlength="2048" placeholder="https://"></label>
+        <button class="button button-outline" id="fill-product" type="button" hidden>Fill from link</button>
+      </div>
+      <p class="field-help" id="product-import-status" role="status" hidden></p>
       <label>Item name <input name="title" required maxlength="100" autofocus></label>
       <div class="field-row">
         <label>Category <input name="category" maxlength="35" placeholder="e.g. Home" list="categories"></label>
         <datalist id="categories"></datalist>
         <label>Price <input name="price" maxlength="35" placeholder="e.g. $35 CAD"></label>
       </div>
-      <label>Product link <input name="url" type="url" inputmode="url" maxlength="2048" placeholder="https://"></label>
       <label>Image URL <input name="image" inputmode="url" maxlength="2048" placeholder="https://"></label>
       <label>Upload a photo
         <input name="photo" type="file" accept="image/jpeg,image/png,image/webp,image/avif" aria-describedby="photo-help">

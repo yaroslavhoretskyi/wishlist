@@ -11,6 +11,8 @@ const localPreview = ["localhost", "127.0.0.1", "[::1]"].includes(window.locatio
 
 const wishDialog = byId("wish-dialog");
 const wishForm = byId("wish-form");
+const productLink = wishForm.elements.namedItem("url");
+const fillProduct = byId("fill-product");
 const profileDialog = byId("profile-dialog");
 const profileForm = byId("profile-form");
 const shareDialog = byId("share-dialog");
@@ -42,6 +44,7 @@ let selectedCategory = null;
 let editedWishId = null;
 let attachedPhoto = "";
 let wishFormSession = 0;
+let importedFields = {};
 let storageAvailable = true;
 
 function photoJpeg(image, maxDimension, quality) {
@@ -276,6 +279,7 @@ function render() {
 function openWish(wish) {
   editedWishId = wish?.id ?? null;
   wishFormSession += 1;
+  importedFields = {};
   wishForm.reset();
   for (const name of ["title", "category", "price", "note", "url"]) {
     wishForm.elements.namedItem(name).value = wish?.[name] ?? "";
@@ -284,10 +288,64 @@ function openWish(wish) {
   showAttachedPhoto(isAttachedPhoto(image) ? image : "");
   wishForm.elements.namedItem("image").value = attachedPhoto ? "" : image;
   setText(byId("wish-error"), "");
+  setText(byId("product-import-status"), "");
+  fillProduct.hidden = !cloud || !ownerSession;
+  fillProduct.disabled = false;
   byId("wish-dialog-title").textContent = wish ? "Edit wish" : "Add a wish";
   byId("remove-wish").hidden = !wish;
   wishDialog.showModal();
+  if (!wish && !fillProduct.hidden) productLink.focus();
 }
+
+fillProduct.addEventListener("click", async () => {
+  if (!cloud || !ownerSession || !wishDialog.open || fillProduct.disabled) return;
+  const url = validLink(productLink.value.trim());
+  const status = byId("product-import-status");
+  if (!url.startsWith("https://")) {
+    setText(status, "Enter an HTTPS product link.");
+    productLink.focus();
+    return;
+  }
+
+  const session = wishFormSession;
+  const isCurrent = () => wishDialog.open && wishFormSession === session;
+  fillProduct.disabled = true;
+  setText(status, "Reading product details…");
+  try {
+    const result = await cloud("/products/preview", {
+      method: "POST",
+      headers: { "Authorization": `Bearer ${ownerSession}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ url }),
+    });
+    if (!isCurrent()) return;
+    if (validLink(productLink.value.trim()) !== url) {
+      setText(status, "The link changed. Select Fill from link again.");
+      return;
+    }
+
+    let applied = 0;
+    for (const name of ["title", "price", "category", "image", "note"]) {
+      if (name === "image" && (attachedPhoto || wishForm.elements.namedItem("photo").files.length)) continue;
+      const field = wishForm.elements.namedItem(name);
+      if (field.value.trim() && field.value !== importedFields[name]) continue;
+      const value = cleanText(result?.[name], field.maxLength);
+      field.value = value;
+      importedFields[name] = value;
+      if (value) applied += 1;
+    }
+
+    const message = applied ? "Details filled. Review them before saving." : "Details found. Your entries were kept.";
+    setText(status, [message, cleanText(result?.notice, 150)].filter(Boolean).join(" "));
+  } catch (error) {
+    if (!isCurrent()) return;
+    const message = error.status === 401
+      ? "Lock and unlock the editor to import again. You can save this wish as a draft first."
+      : error.status ? error.message : "Product details could not be read. You can still enter them by hand.";
+    setText(status, message);
+  } finally {
+    if (isCurrent()) fillProduct.disabled = false;
+  }
+});
 
 function showAttachedPhoto(photo) {
   attachedPhoto = photo;

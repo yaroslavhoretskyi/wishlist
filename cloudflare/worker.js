@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { normalizeList } from "../wishlist-data.js";
+import { previewProduct, productUrl } from "./product-preview.js";
 import { encodeBase32, matchTotpStep } from "./totp.js";
 
 const tokenPattern = /^[a-f0-9]{64}$/;
@@ -59,6 +60,12 @@ async function ownerTokenMatches(token, kind, secret, generation) {
   if (Number(expires) <= Math.floor(Date.now() / 1000)) return false;
   const expected = await ownerTokenSignature(`wbo2.${kind}.${expires}.${nonce}`, secret, generation);
   return crypto.subtle.timingSafeEqual(encoder.encode(expected), encoder.encode(signature));
+}
+
+async function hasOwnerSession(store, token, secret) {
+  if (!token.startsWith("wbo2.session.")) return false;
+  const state = await store.readOwnerAuth();
+  return Boolean(state?.enabled) && await ownerTokenMatches(token, "session", secret, state.generation);
 }
 
 async function authenticatorSecret(secret, generation) {
@@ -212,7 +219,7 @@ export default {
     if (origin && origin !== env.SITE_ORIGIN) return json({ error: "Origin is not allowed." }, 403);
     if (origin) headers["Access-Control-Allow-Origin"] = origin;
 
-    if (!["/wishlist", "/reservations", "/owner/session", "/owner/authenticator"].includes(pathname)) {
+    if (!["/wishlist", "/reservations", "/owner/session", "/owner/authenticator", "/products/preview"].includes(pathname)) {
       return json({ error: "Not found." }, 404);
     }
     if (request.method === "OPTIONS") {
@@ -231,6 +238,26 @@ export default {
       const store = env.WISHBOOK.getByName("main");
       const secret = env.WISHBOOK_OWNER_KEY;
       const ownerToken = bearerToken(request);
+      if (pathname === "/products/preview") {
+        if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+        if (origin !== env.SITE_ORIGIN) return json({ error: "Origin is required." }, 403);
+        if (!await hasOwnerSession(store, ownerToken, secret)) {
+          return json({ error: "Sign in as the owner to import product details." }, 401);
+        }
+
+        let source;
+        try {
+          source = productUrl((await readJson(request, 8192)).url);
+        } catch {
+          return json({ error: "Enter a public HTTPS product link." }, 400);
+        }
+        if (!source) return json({ error: "Enter a public HTTPS product link." }, 400);
+
+        const preview = await previewProduct(source);
+        if (!preview) return json({ error: "Product details could not be read. You can still enter them by hand." }, 422);
+        return json(preview);
+      }
+
       if (pathname.startsWith("/owner/")) {
         if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
         if (origin !== env.SITE_ORIGIN) return json({ error: "Origin is required." }, 403);
@@ -272,8 +299,7 @@ export default {
       if (pathname === "/wishlist") {
         if (request.method === "GET") return json(await store.readWishlist());
         if (request.method !== "PUT") return json({ error: "Method not allowed." }, 405);
-        const state = ownerToken.startsWith("wbo2.session.") ? await store.readOwnerAuth() : null;
-        if (!state?.enabled || !await ownerTokenMatches(ownerToken, "session", secret, state.generation)) {
+        if (!await hasOwnerSession(store, ownerToken, secret)) {
           return json({ error: "Sign in with your owner key and authenticator to publish changes." }, 401);
         }
 
