@@ -1,0 +1,16 @@
+name = "wishbook"
+main = "worker.js"
+compatibility_date = "2025-06-01"
+workers_dev = true
+preview_urls = false
+
+[vars]
+SITE_ORIGIN = "https://yaroslavhoretskyi.github.io"
+
+[[durable_objects.bindings]]
+name = "WISHBOOK"
+class_name = "WishbookStore"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["WishbookStore"]

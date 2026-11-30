@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A personal wish list to share with friends and family.">
+  <meta name="theme-color" content="#171214">
+  <meta name="wishbook-api" content="https://wishbook.goretskyi22.workers.dev">
+  <title>My wish list · Wishbook</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <svg class="icons" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="icon-gift" viewBox="0 0 24 24">
+      <path d="M3 8h18v4H3zM5 12v8h14v-8M12 8v12m0-12H8.5a2.5 2.5 0 1 1 2.4-3.1L12 8Zm0 0h3.5a2.5 2.5 0 1 0-2.4-3.1L12 8Z"/>
+    </symbol>
+    <symbol id="icon-link" viewBox="0 0 24 24">
+      <path d="m10 13 4-4m-6 6-1 1a3.5 3.5 0 0 0 5 5l4-4a3.5 3.5 0 0 0 0-5m0-1 1-1a3.5 3.5 0 0 0-5-5L8 9a3.5 3.5 0 0 0 0 5" transform="translate(0 -1)"/>
+    </symbol>
+    <symbol id="icon-pen" viewBox="0 0 24 24">
+      <path d="m14.5 6.5 3 3M4 20l4.2-1 11-11a2.1 2.1 0 1 0-3-3l-11 11L4 20Z"/>
+    </symbol>
+    <symbol id="icon-plus" viewBox="0 0 24 24">
+      <path d="M12 5v14M5 12h14"/>
+    </symbol>
+    <symbol id="icon-close" viewBox="0 0 24 24">
+      <path d="m6 6 12 12M18 6 6 18"/>
+    </symbol>
+  </svg>
+  <a class="skip-link" href="#wishes">Skip to wishes</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="wordmark" href="./" id="home-link">
+        <span class="brand-icon"><svg class="icon" aria-hidden="true"><use href="#icon-gift"/></svg></span>
+        Wishbook
+      </a>
+      <a class="button button-outline" id="nav-action" href="#wishes">Browse wishes</a>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section class="hero" aria-labelledby="list-title">
+      <div class="hero-copy">
+        <h1 id="list-title">My <em>wish list.</em></h1>
+        <p id="list-description"></p>
+        <button class="button button-primary hero-action" id="hero-action" type="button" hidden>
+          <svg class="icon" aria-hidden="true"><use href="#icon-link"/></svg><span>Share wishlist</span>
+        </button>
+      </div>
+      <img class="hero-image" src="./assets/gift.jpg" alt="" fetchpriority="high">
+    </section>
+
+    <aside class="draft-bar" id="draft-bar" aria-label="Draft controls" hidden>
+      <div>
+        <strong>Your draft</strong>
+        <p id="draft-state" role="status">Changes are saved in this browser.</p>
+      </div>
+      <div class="draft-actions">
+        <button class="button button-quiet" id="reset-draft" type="button" hidden>Reset to published</button>
+        <button class="button button-outline" id="export-draft" type="button">Export for GitHub</button>
+        <button class="button button-primary" id="publish-cloud" type="button" hidden>Publish changes</button>
+      </div>
+    </aside>
+
+    <section class="collection" id="wishes" aria-labelledby="collection-title" aria-busy="true" tabindex="-1">
+      <div class="collection-header">
+        <div class="collection-heading">
+          <h2 id="collection-title">The list</h2>
+          <p id="wish-count" role="status">Loading wishes…</p>
+        </div>
+        <div class="collection-actions" id="collection-actions" hidden>
+          <button class="button button-quiet" id="remove-samples" type="button" hidden>Remove samples</button>
+          <button class="button button-primary" id="add-wish" type="button">
+            <svg class="icon" aria-hidden="true"><use href="#icon-plus"/></svg> Add a wish
+          </button>
+        </div>
+        <div class="filters" id="filters" role="group" aria-label="Filter wishes by category" hidden></div>
+      </div>
+      <p class="reservation-message" id="reservation-message" role="status"></p>
+      <div class="wish-grid" id="wish-grid"></div>
+      <p class="empty-state" id="empty-state" hidden></p>
+    </section>
+    <noscript><p class="empty-state">Enable JavaScript to view this wish list.</p></noscript>
+  </main>
+
+  <template id="wish-template">
+    <article class="wish">
+      <div class="wish-photo">
+        <svg class="placeholder-icon icon" aria-hidden="true"><use href="#icon-gift"/></svg>
+      </div>
+      <div class="wish-content">
+        <div class="wish-meta">
+          <span class="wish-category"></span>
+          <span class="wish-price"></span>
+        </div>
+        <h3 class="wish-title"></h3>
+        <p class="wish-note"></p>
+        <div class="wish-actions">
+          <a class="button button-outline wish-link" target="_blank" rel="noopener noreferrer" hidden>View item</a>
+          <button class="button button-outline wish-edit" type="button" hidden>Edit</button>
+          <span class="reservation-badge" hidden></span>
+          <button class="button button-outline wish-reserve" type="button" hidden>Reserve</button>
+        </div>
+      </div>
+    </article>
+  </template>
+
+  <dialog id="wish-dialog" aria-labelledby="wish-dialog-title">
+    <div class="dialog-header">
+      <h2 id="wish-dialog-title">Add a wish</h2>
+      <button class="button icon-button" type="button" data-close aria-label="Close">
+        <svg class="icon" aria-hidden="true"><use href="#icon-close"/></svg>
+      </button>
+    </div>
+    <p class="dialog-description">Only the item name is required.</p>
+    <form id="wish-form">
+      <label>Item name <input name="title" required maxlength="100" autofocus></label>
+      <div class="field-row">
+        <label>Category <input name="category" maxlength="35" placeholder="e.g. Home" list="categories"></label>
+        <datalist id="categories"></datalist>
+        <label>Price <input name="price" maxlength="35" placeholder="e.g. $35 CAD"></label>
+      </div>
+      <label>Product link <input name="url" type="url" inputmode="url" maxlength="2048" placeholder="https://"></label>
+      <label>Image URL <input name="image" inputmode="url" maxlength="2048" placeholder="https://"></label>
+      <label>Upload a photo
+        <input name="photo" type="file" accept="image/jpeg,image/png,image/webp,image/avif" aria-describedby="photo-help">
+      </label>
+      <p class="field-help" id="photo-help">A selected photo takes priority over the image URL.</p>
+      <div class="saved-photo" id="saved-photo" hidden>
+        <img id="photo-preview" alt="Attached photo">
+        <button class="button button-quiet" id="remove-photo" type="button">Remove attached photo</button>
+      </div>
+      <label>Note <textarea name="note" rows="2" maxlength="400" placeholder="e.g. The green one, please"></textarea></label>
+      <p class="form-error" id="wish-error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button class="button button-quiet danger" id="remove-wish" type="button" hidden>Remove wish</button>
+        <button class="button button-primary" type="submit">Save wish</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="profile-dialog" aria-labelledby="profile-dialog-title">
+    <div class="dialog-header">
+      <h2 id="profile-dialog-title">Edit title and intro</h2>
+      <button class="button icon-button" type="button" data-close aria-label="Close">
+        <svg class="icon" aria-hidden="true"><use href="#icon-close"/></svg>
+      </button>
+    </div>
+    <form id="profile-form">
+      <label>List title <input name="title" required maxlength="70" autofocus></label>
+      <label>Intro <textarea name="description" rows="3" maxlength="240"></textarea></label>
+      <div class="dialog-actions">
+        <button class="button button-primary" type="submit">Save changes</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="publish-dialog" aria-labelledby="publish-dialog-title">
+    <div class="dialog-header">
+      <h2 id="publish-dialog-title">Publish your draft</h2>
+      <button class="button icon-button" type="button" data-close aria-label="Close">
+        <svg class="icon" aria-hidden="true"><use href="#icon-close"/></svg>
+      </button>
+    </div>
+    <ol class="publish-steps">
+      <li>Download <code>wishlist.json</code>.</li>
+      <li>Replace the file with the same name in your GitHub repository and commit it to the branch that publishes your site.</li>
+      <li>Once GitHub Pages finishes deploying, your existing link will show the updated list.</li>
+    </ol>
+    <div class="dialog-actions">
+      <button class="button button-primary" id="download-draft" type="button">Download wishlist.json</button>
+    </div>
+  </dialog>
+
+  <dialog id="cloud-dialog" aria-labelledby="cloud-dialog-title">
+    <div class="dialog-header">
+      <h2 id="cloud-dialog-title">Publish wishlist</h2>
+      <button class="button icon-button" type="button" data-close aria-label="Close">
+        <svg class="icon" aria-hidden="true"><use href="#icon-close"/></svg>
+      </button>
+    </div>
+    <p class="dialog-description">The shared link will show these changes.</p>
+    <form id="cloud-form">
+      <label>Owner key <input type="password" name="key" required maxlength="240" autocomplete="current-password" autofocus></label>
+      <p class="form-error" id="cloud-error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button class="button button-primary" type="submit">Publish wishlist</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="share-dialog" aria-labelledby="share-dialog-title">
+    <div class="dialog-header">
+      <h2 id="share-dialog-title">Share this wishlist</h2>
+      <button class="button icon-button" type="button" data-close aria-label="Close">
+        <svg class="icon" aria-hidden="true"><use href="#icon-close"/></svg>
+      </button>
+    </div>
+    <form id="share-form">
+      <label>Public link <input id="share-url" type="url" readonly autofocus></label>
+      <p class="dialog-description" id="share-hint" hidden>This preview link works on this computer. Use the link from your published GitHub Pages site to share with others.</p>
+      <p class="form-message" id="share-message" role="status"></p>
+      <div class="dialog-actions">
+        <button class="button button-primary" type="submit">Copy link</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

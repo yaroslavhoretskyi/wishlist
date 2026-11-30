@@ -1,0 +1,33 @@
+{
+  "title": "My wish list",
+  "description": "A few things I’d love to have someday.",
+  "items": [
+    {
+      "id": "sample-mug",
+      "title": "The striped mug",
+      "category": "Home",
+      "price": "$28",
+      "note": "A big ceramic mug for slow mornings.",
+      "image": "assets/mug.jpg",
+      "example": true
+    },
+    {
+      "id": "sample-headphones",
+      "title": "Wireless headphones",
+      "category": "Tech",
+      "price": "$160",
+      "note": "Over-ear, ideally in olive green.",
+      "image": "assets/headphones.jpg",
+      "example": true
+    },
+    {
+      "id": "sample-tote",
+      "title": "The everyday tote",
+      "category": "Everyday",
+      "price": "$42",
+      "note": "Room for a book, groceries, and all the little things.",
+      "image": "assets/tote.jpg",
+      "example": true
+    }
+  ]
+}
