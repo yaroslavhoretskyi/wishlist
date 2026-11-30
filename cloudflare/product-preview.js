@@ -77,6 +77,89 @@ function collectProducts(value, products, depth = 0) {
   }
 }
 
+function elementText(write, limit = 1024) {
+  let text = "";
+  let tooLong = false;
+  return {
+    element(element) {
+      text = "";
+      tooLong = false;
+      element.onEndTag(() => {
+        if (!tooLong) write(text);
+      });
+    },
+    text(chunk) {
+      if (text.length + chunk.text.length > limit) tooLong = true;
+      if (!tooLong) text += chunk.text;
+    },
+  };
+}
+
+function isAmazonCanadaListing(url) {
+  return /^(?:www\.)?amazon\.ca\.?$/.test(url.hostname)
+    && /\/(?:dp|gp\/product|gp\/aw\/d)\/[a-z0-9]{10}(?:\/|$)/i.test(url.pathname);
+}
+
+function canadianPrice(text) {
+  const match = /^(?:CAD|CDN|CA|C)?\$\s*(\d+|\d{1,3}(?:,\d{3})+)(?:\.(\d{2}))?$/i.exec(text.trim());
+  if (!match) return "";
+  return [match[1].replace(/,/g, ""), match[2]].filter(Boolean).join(".");
+}
+
+function collectAmazonListing(rewriter) {
+  const listing = {};
+  let regularOfferDepth = 0;
+  const visiblePrices = [
+    "#corePriceDisplay_desktop_feature_div .priceToPay .a-offscreen",
+    "#corePrice_feature_div .priceToPay .a-offscreen",
+    "#corePriceDisplay_desktop_feature_div .apex-pricetopay-value .a-offscreen",
+    "#corePrice_feature_div .apex-pricetopay-value .a-offscreen",
+    "span#priceblock_ourprice",
+    "span#priceblock_dealprice",
+  ];
+  rewriter
+    .on("span#productTitle", elementText((title) => {
+      listing.title ||= field(title.split(/\s+\|\s+/)[0], 100);
+    }))
+    .on("img#landingImage", {
+      element(image) {
+        listing.images ??= [image.getAttribute("data-old-hires"), image.getAttribute("src")];
+      },
+    })
+    .on('[id*="primeSavingsUpsellAccordionRow"]', {
+      element() { listing.hasPrimeOffer = true; },
+    })
+    .on('[id^="newAccordionRow"], #apex_desktop_newAccordionRow', {
+      element(row) {
+        regularOfferDepth += 1;
+        row.onEndTag(() => { regularOfferDepth -= 1; });
+      },
+    })
+    .on(
+      visiblePrices.join(", "),
+      elementText((value) => {
+        const price = canadianPrice(value);
+        if (regularOfferDepth) listing.regularPrice ||= price;
+        else listing.mainPrice ||= price;
+      }),
+    )
+    .on(".twister-plus-buying-options-price-data", elementText((text) => {
+      let offers;
+      try {
+        offers = JSON.parse(text)?.desktop_buybox_group_1;
+      } catch {
+        return;
+      }
+      if (!Array.isArray(offers)) return;
+      if (offers.some((offer) => offer?.buyingOptionType === "PRIME_SAVINGS_UPSELL")) listing.hasPrimeOffer = true;
+      const regular = offers.find((offer) => offer?.buyingOptionType === "NEW"
+        && offer.locale === "en-CA" && offer.currencySymbol === "$"
+        && Number.isFinite(offer.priceAmount) && offer.priceAmount >= 0);
+      if (regular) listing.regularPrice = String(regular.priceAmount);
+    }, 20_000));
+  return listing;
+}
+
 async function readMetadata(source, signal) {
   const result = await fetchPage(source, "text/html, application/xhtml+xml", signal);
   if (!result) return null;
@@ -89,10 +172,8 @@ async function readMetadata(source, signal) {
   const html = await readPrefix(response, 2_000_000);
   const meta = new Map();
   const products = [];
-  let script = "";
-  let scriptTooLarge = false;
 
-  await new HTMLRewriter()
+  const rewriter = new HTMLRewriter()
     .on("meta[content]", {
       element(element) {
         const name = (element.getAttribute("property") ?? element.getAttribute("name"))?.toLowerCase();
@@ -101,28 +182,20 @@ async function readMetadata(source, signal) {
         }
       },
     })
-    .on('script[type="application/ld+json"]', {
-      element(element) {
-        script = "";
-        scriptTooLarge = false;
-        element.onEndTag(() => {
-          if (scriptTooLarge) return;
-          try {
-            collectProducts(JSON.parse(script), products);
-          } catch {
-            // A page can contain invalid structured data alongside usable metadata.
-          }
-        });
-      },
-      text(chunk) {
-        if (script.length + chunk.text.length > 300_000) scriptTooLarge = true;
-        if (!scriptTooLarge) script += chunk.text;
-      },
-    })
+    .on('script[type="application/ld+json"]', elementText((script) => {
+      try {
+        collectProducts(JSON.parse(script), products);
+      } catch {
+        // A page can contain invalid structured data alongside usable metadata.
+      }
+    }, 300_000));
+  const amazon = isAmazonCanadaListing(url) ? collectAmazonListing(rewriter) : null;
+
+  await rewriter
     .transform(new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8" } }))
     .text();
 
-  return { url, meta, products };
+  return { url, meta, products, amazon };
 }
 
 async function readShopifyProduct(source, signal) {
@@ -206,33 +279,44 @@ export async function previewProduct(source) {
   const product = page?.products.find((entry) => linkedVariant(entry.url ?? entry["@id"], variantId, base))
     ?? page?.products[0];
   const meta = page?.meta ?? new Map();
+  const amazon = page?.amazon;
+  const amazonPrice = amazon?.regularPrice || (amazon?.hasPrimeOffer ? "" : amazon?.mainPrice);
   const offer = selectOffer(product, variantId, base);
   const priceDetails = offer?.priceSpecification;
-  const currency = meta.get("product:price:currency") ?? meta.get("og:price:currency")
-    ?? offer?.priceCurrency ?? priceDetails?.priceCurrency;
+  const currency = amazonPrice ? "CAD" : (meta.get("product:price:currency") ?? meta.get("og:price:currency")
+    ?? offer?.priceCurrency ?? priceDetails?.priceCurrency);
   const exactPrice = offer?.price ?? priceDetails?.price
     ?? (offer?.lowPrice === offer?.highPrice ? offer?.lowPrice : undefined);
-  const pagePrice = exactPrice ?? meta.get("product:price:amount") ?? meta.get("og:price:amount");
+  const openPrice = exactPrice ?? meta.get("product:price:amount") ?? meta.get("og:price:amount");
+  const pagePrice = amazonPrice || (amazon?.hasPrimeOffer ? undefined : openPrice);
   const shopifyPrice = variant?.price ?? (shopify?.price_varies === false ? shopify.price : undefined);
-  const title = field(shopify?.title ?? product?.name ?? meta.get("og:title"), 100);
+  const title = field(shopify?.title || amazon?.title || product?.name || meta.get("og:title"), 100);
   const image = sourceImage([
     variant?.featured_image,
+    ...(amazon?.images ?? []),
     ...(Array.isArray(product?.image) ? product.image : [product?.image]),
     shopify?.featured_image, shopify?.images?.[0], meta.get("og:image:secure_url"),
     meta.get("og:image"), meta.get("twitter:image"),
   ], base);
 
   const productType = meta.get("og:type")?.toLowerCase();
-  if (!title || !(shopify || product || productType === "product" || pagePrice !== undefined || image)) return null;
+  if (!title || !(shopify || product || amazon?.title || productType === "product" || pagePrice !== undefined || image)) {
+    return null;
+  }
 
   const label = variant?.public_title || variant?.title;
   const category = shopify?.type || product?.category;
   const price = shopify && (variant || variantId || shopify?.price_varies)
     ? (typeof shopifyPrice === "number" ? money(shopifyPrice / 100, currency) : "")
     : money(typeof shopifyPrice === "number" ? shopifyPrice / 100 : pagePrice, currency);
-  const notice = variantId && shopify && !match
-    ? "The store did not return that variant. Check the options on the product page."
-    : "";
+  let notice = "";
+  if (variantId && shopify && !match) {
+    notice = "The store did not return that variant. Check the options on the product page.";
+  } else if (amazon?.hasPrimeOffer) {
+    notice = amazonPrice
+      ? "Amazon also lists a Prime offer. The imported price is the regular offer."
+      : "Amazon lists a Prime offer. Check the product page for your price.";
+  }
 
   return {
     title,
