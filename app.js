@@ -1,4 +1,4 @@
-import { cleanText, defaultTitle, isAttachedPhoto, maxPhotoLength, normalizeList, validLink } from "./wishlist-data.js";
+import { cleanText, defaultTitle, isAttachedPhoto, maxPhotoLength, normalizeList, validLink } from "./wishlist-data.js?v=5";
 import { connectCloud, createReservations } from "./cloud-client.js";
 
 const byId = (id) => document.getElementById(id);
@@ -185,11 +185,25 @@ function renderWish(wish) {
     link.setAttribute("aria-label", `View item: ${wish.title}`);
   }
   if (editing) {
+    card.dataset.wishId = wish.id;
     const button = card.querySelector(".wish-edit");
     button.hidden = false;
-    button.dataset.wishId = wish.id;
     button.setAttribute("aria-label", `Edit ${wish.title}`);
     button.addEventListener("click", () => openWish(wish));
+
+    const receivedButton = card.querySelector(".wish-received");
+    const action = wish.received ? "Move back to wishlist" : "Mark received";
+    card.querySelector(".wish-received-badge").hidden = !wish.received;
+    receivedButton.hidden = false;
+    receivedButton.textContent = action;
+    receivedButton.setAttribute("aria-label", `${action}: ${wish.title}`);
+    receivedButton.addEventListener("click", () => {
+      saveDraft((current) => ({
+        ...current,
+        items: current.items.map((item) => item.id === wish.id ? { ...item, received: !wish.received } : item),
+      }));
+      focusWish(wish.id, ".wish-received");
+    });
   }
   if (reservable) {
     card.dataset.reservationId = wish.id;
@@ -224,6 +238,8 @@ function renderWishes() {
   let summary = `${count} ${count === 1 ? "wish" : "wishes"}`;
   if (examples === count && examples) summary += " · Sample list";
   else if (examples) summary += ` · ${examples} ${examples === 1 ? "sample" : "samples"}`;
+  const received = wishes.filter((wish) => wish.received).length;
+  if (received) summary += ` · ${received} received`;
   byId("wish-count").textContent = summary;
 
   wishGrid.replaceChildren(...wishes.map(renderWish));
@@ -360,9 +376,9 @@ byId("remove-photo").addEventListener("click", () => {
   wishForm.elements.namedItem("photo").focus();
 });
 
-function focusWish(id) {
-  const button = Array.from(wishGrid.querySelectorAll(".wish-edit")).find((edit) => edit.dataset.wishId === id);
-  (button ?? byId("add-wish")).focus();
+function focusWish(id, action = ".wish-edit") {
+  const card = Array.from(wishGrid.children).find((wish) => wish.dataset.wishId === id);
+  (card?.querySelector(action) ?? byId("add-wish")).focus();
 }
 
 wishForm.addEventListener("submit", async (event) => {
@@ -404,7 +420,7 @@ wishForm.addEventListener("submit", async (event) => {
   saveDraft((current) => ({
     ...current,
     items: current.items.some((item) => item.id === id)
-      ? current.items.map((item) => item.id === id ? wish : item)
+      ? current.items.map((item) => item.id === id ? { ...wish, received: item.received } : item)
       : [...current.items, wish],
   }));
   focusWish(id);
@@ -730,7 +746,7 @@ async function loadWishlist() {
   cloudReady = false;
   try {
     if (cloud) {
-      const live = await cloud("/wishlist");
+      const live = await cloud("/wishlist", ownerSession ? { headers: { "Authorization": `Bearer ${ownerSession}` } } : undefined);
       if (live.list) {
         publishedList = normalizeList(live.list);
         publishedRevision = live.revision;
@@ -748,7 +764,7 @@ async function loadWishlist() {
 
   if (editing || publishedList) {
     if (editing) restoreDraft();
-    else list = publishedList;
+    else list = { ...publishedList, items: publishedList.items.filter((wish) => !wish.received) };
     if (!editing && cloudReady && publishedRevision && list.items.some((wish) => !wish.example)) {
       reservations = createReservations(cloud, draftKey, syncReservations);
       const refreshReservations = () => {

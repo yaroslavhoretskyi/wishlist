@@ -68,6 +68,8 @@ When an Amazon Canada listing shows a regular offer and a Prime offer, Wishbook 
 
 Anyone who can open the public page can reserve an available gift. The first reservation wins, everyone sees the reserved status, and the person who reserved it can release it from the same browser. The page asks for no names or accounts.
 
+When a gift arrives, select **Mark received** on its card in the editor and **Publish changes**. With Cloudflare connected, the gift stays in your editor and disappears from the shared wishlist. To bring it back, select **Move back to wishlist** and publish again.
+
 You can run Wishbook with GitHub Pages alone by leaving the API URL empty. In that mode, update the public list by downloading `wishlist.json` with **Export for GitHub** and replacing the file in the repository.
 
 The setup QR is rendered in the browser with [uqr 0.1.2](https://github.com/unjs/uqr). The [MIT license](vendor/uqr-LICENSE.txt) is included in the project.

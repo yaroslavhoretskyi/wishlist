@@ -381,7 +381,7 @@ body[data-editing] .filters { flex-basis: 100%; }
 
 .reservation-message:empty { margin: 0; }
 
-.reservation-badge {
+.reservation-badge, .wish-received-badge {
   padding: 0.35rem 0.7rem;
   border-radius: 999px;
   background: #2b3528;

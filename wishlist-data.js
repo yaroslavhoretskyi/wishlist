@@ -50,6 +50,7 @@ export function normalizeList(data) {
       url: validLink(cleanText(item.url, 2048)),
       image: isAttachedPhoto(item.image) ? item.image : validLink(cleanText(item.image, 2048), true),
       example: item.example === true,
+      received: item.received === true,
     };
   });
 

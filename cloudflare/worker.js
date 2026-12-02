@@ -10,6 +10,7 @@ const sessionSeconds = 3600;
 const maxCodeFailures = 5;
 const codeWindowSeconds = 300;
 const maxWishlistBytes = 8_000_000;
+const availableWish = "COALESCE(json_extract(wishes.payload, '$.received'), 0) = 0";
 const encoder = new TextEncoder();
 
 async function sha256(value) {
@@ -149,12 +150,16 @@ export class WishbookStore extends DurableObject {
     });
   }
 
-  readWishlist() {
+  readWishlist(includeReceived = false) {
     const settings = this.sql.exec("SELECT revision, title, description FROM wishlist").toArray()[0];
     if (!settings) return { list: null, revision: null };
 
-    const { revision, title, description } = settings;
-    const wishes = this.sql.exec("SELECT payload FROM wishes ORDER BY position").toArray();
+    const { title, description } = settings;
+    // Only the full list's revision can be used as the base for an edit.
+    const revision = includeReceived ? settings.revision : `${settings.revision}:public`;
+    const wishes = this.sql.exec(
+      `SELECT payload FROM wishes WHERE ? = 1 OR ${availableWish} ORDER BY position`, Number(includeReceived)
+    ).toArray();
     return { revision, list: { title, description, items: wishes.map(({ payload }) => JSON.parse(payload)) } };
   }
 
@@ -181,11 +186,14 @@ export class WishbookStore extends DurableObject {
   }
 
   readReservations() {
-    return this.sql.exec("SELECT wish_id AS id, receipt FROM reservations").toArray();
+    return this.sql.exec(`
+      SELECT wish_id AS id, receipt FROM reservations JOIN wishes ON wishes.id = reservations.wish_id
+      WHERE ${availableWish}
+    `).toArray();
   }
 
   reserve(id, receipt) {
-    const exists = this.sql.exec("SELECT 1 FROM wishes WHERE id = ? AND example = 0", id).toArray().length;
+    const exists = this.sql.exec(`SELECT 1 FROM wishes WHERE id = ? AND example = 0 AND ${availableWish}`, id).toArray().length;
     if (!exists) return 404;
 
     this.sql.exec(
@@ -297,7 +305,14 @@ export default {
       }
 
       if (pathname === "/wishlist") {
-        if (request.method === "GET") return json(await store.readWishlist());
+        if (request.method === "GET") {
+          headers.Vary = "Origin, Authorization";
+          const includeReceived = request.headers.has("Authorization");
+          if (includeReceived && !await hasOwnerSession(store, ownerToken, secret)) {
+            return json({ error: "Sign in to open the full wishlist." }, 401);
+          }
+          return json(await store.readWishlist(includeReceived));
+        }
         if (request.method !== "PUT") return json({ error: "Method not allowed." }, 405);
         if (!await hasOwnerSession(store, ownerToken, secret)) {
           return json({ error: "Sign in with your owner key and authenticator to publish changes." }, 401);
